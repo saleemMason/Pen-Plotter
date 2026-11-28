@@ -8,7 +8,7 @@
     
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     
-    <title>Document</title>
+    <title>Pen Plotter</title>
     
     <style>
         @font-face{
@@ -17,60 +17,189 @@
         }
 
         :root {
-            --s:0.5;
+            --s: 0.5;
             --user-font: "MyHand";
-
+            --bg: #1c2430;
+            --bg-2: #273244;
+            --panel: #f7f1e6;
+            --ink: #1c2430;
+            --muted: #6e6256;
+            --line: #e3d5c3;
+            --accent: #c65a2e;
+            --accent-dark: #a34620;
+            --sheet: #fffaf3;
+            --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
         }
         
+        * { box-sizing: border-box; }
+
         body {
-            background: #ddd;
+            background:
+                radial-gradient(900px 420px at 10% -10%, #31415c 0%, transparent 55%),
+                var(--bg);
             margin: 0;
-            padding: 20px;
-            font-family: system-ui, sans-serif;
+            min-height: 100vh;
+            padding: 28px 24px 40px;
+            color: var(--ink);
+            font-family: "Segoe UI", system-ui, sans-serif;
+        }
+
+        header.top {
+            max-width: 1100px;
+            margin: 0 auto 18px;
+            color: #f7f1e6;
+        }
+
+        header.top h1 {
+            margin: 0;
+            font-size: 28px;
+            letter-spacing: -0.03em;
+            font-weight: 650;
+        }
+
+        header.top p {
+            margin: 6px 0 0;
+            color: #d9cbb8;
+            font-size: 14px;
         }
 
         .layout {
             display: flex;
             align-items: flex-start;
             flex-wrap: wrap;
-            gap: 20px;
+            gap: 22px;
+            max-width: 1100px;
+            margin: 0 auto;
         }
 
         .controls {
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 14px;
+            width: min(380px, 100%);
             max-width: 60vw;
+            background: var(--panel);
+            border: 1px solid #efe4d4;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: var(--shadow);
+        }
+
+        .controls h2 {
+            margin: 0 0 8px;
+            font-size: 12px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--muted);
+            font-weight: 700;
         }
 
         .controls .row {
             display: flex;
             gap: 8px;
-            align-items:center;
+            align-items: center;
             flex-wrap: wrap;
         }
 
-        textarea {
-            width: 320px;
-            height: 220px;
-            min-width: 180px;
-            min-height: 100px;
-            max-width: 60vw;
-            box-sizing: border-box;
-            font-size: 16px;
-            padding: 8px;
-            resize: both;
+        label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--ink);
         }
 
-        input[type="number"] { width: 60px; }
+        button, input, textarea, summary {
+            font: inherit;
+        }
+
+        button {
+            border: 0;
+            border-radius: 9px;
+            padding: 8px 12px;
+            background: var(--ink);
+            color: var(--sheet);
+            cursor: pointer;
+        }
+
+        button:hover { background: #2b3648; }
+        button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        #delBtn {
+            background: transparent;
+            color: var(--ink);
+            box-shadow: inset 0 0 0 1px var(--line);
+        }
+
+        #delBtn:hover:not(:disabled) { background: #f3e7d8; }
+
+        #previewBtn, #exportBtn {
+            background: var(--accent);
+        }
+
+        #previewBtn:hover, #exportBtn:hover { background: var(--accent-dark); }
+
+        textarea {
+            width: 100%;
+            height: 160px;
+            min-width: 180px;
+            min-height: 100px;
+            max-width: 100%;
+            font-size: 15px;
+            padding: 10px 12px;
+            resize: both;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #fffdf9;
+            color: var(--ink);
+        }
+
+        textarea:focus, input:focus {
+            outline: 2px solid rgba(198, 90, 46, 0.35);
+            border-color: var(--accent);
+        }
+
+        input[type="number"], input[type="text"] {
+            width: 88px;
+            padding: 6px 8px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: #fffdf9;
+            color: var(--ink);
+        }
+
+        input[type="text"] { width: 150px; }
+
+        .file-field {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            width: 100%;
+            font-size: 13px;
+        }
+
+        input[type="file"] {
+            width: 100%;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        input[type="checkbox"] { accent-color: var(--accent); }
+
+        .sheet-wrap { padding-top: 4px; }
 
         .a4 {
             position: relative;
             flex: 0 0 auto;
             width: calc(210mm * var(--s));
             height: calc(297mm * var(--s));
-            background: white;
-            box-shadow: 0 0 0 1px #333;
+            background: var(--sheet);
+            border-radius: 2px;
+            box-shadow: var(--shadow), 0 0 0 1px rgba(255, 250, 243, 0.2);
             overflow: hidden;
         }
 
@@ -83,14 +212,14 @@
         .tb {
             position: absolute;
             box-sizing: border-box;
-            border: 2px dotted rgba(37, 99, 235, 0.55);
+            border: 2px dotted rgba(198, 90, 46, 0.55);
             cursor: move;
             touch-action: none;
             user-select: none;
             z-index: 1;
         }
 
-        .tb.selected { border-color:#2563eb; z-index:2;}
+        .tb.selected { border-color: var(--accent); z-index: 2; }
 
         .tb .txt {
             font-family: var(--user-font), cursive;
@@ -103,7 +232,7 @@
         .handle {
             display: none;
             position: absolute;
-            background: #2563eb;
+            background: var(--accent);
             touch-action: none;
         }
 
@@ -129,7 +258,7 @@
             position: absolute;
             left: 50%; top: 100%;
             height: 16px;
-            border-left: 2px dotted #2563eb;
+            border-left: 2px dotted var(--accent);
         }
 
         body.hide-frames .tb {border-color:transparent;}
@@ -146,26 +275,63 @@
 
         #overlay polyline {
             fill: none;
-            stroke: #e11d48;
+            stroke: #b4233a;
             stroke-width: 0.4;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
 
-        details { max-width: 320px; }
-        details.row { margin-top: 6px;}
-        input[type="text"] { width: 150px; }
-        #status { max-width: 320px; font-size: 14px; white-space: pre-wrap;}
+        details {
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+        }
+
+        summary {
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 650;
+            color: var(--ink);
+        }
+
+        details .row { margin-top: 8px; }
+
+        #status {
+            min-height: 1.2em;
+            font-size: 13px;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            color: var(--muted);
+        }
+
+        #status:not(:empty) {
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #fff7ee;
+            color: var(--ink);
+            box-shadow: inset 0 0 0 1px var(--line);
+        }
     </style>
 </head>
 <body>
+<header class="top">
+    <h1>Pen Plotter</h1>
+    <p>Set your handwriting on the page, preview the pen strokes, then export G-code.</p>
+</header>
 <div class="layout">
     <div class="controls">
-        <input type="file" id="pdfInput" accept="application/pdf">
-            
-        <div class="row">
-            <button id="addBtn">Add a text box</button>
-            <button id="delBtn" disabled>Delete the box</button>
+        <div>
+            <h2>Background</h2>
+            <label class="file-field">PDF page
+                <input type="file" id="pdfInput" accept="application/pdf">
+            </label>
+        </div>
+
+        <div>
+            <h2>Handwriting</h2>
+            <div class="row">
+                <button id="addBtn">Add a text box</button>
+                <button id="delBtn" disabled>Delete the box</button>
+            </div>
         </div>
 
         <textarea id="textInput" placeholder="Add a text box and type your text here..."></textarea>
@@ -174,9 +340,9 @@
             <label>Letter size (mm) <input type="number" id="sizeInput" value="10" min="2" max="60" step="0.5" disabled></label>
             <label><input type="checkbox" id="hideFrames"> Hide frames</label>
         </div>
-        <div class="row">
-            <label>Font file <input type="file" id="fontInput" accept=".ttf,.otf,font/ttf,font/otf"></label>
-        </div>
+        <label class="file-field">Font file
+            <input type="file" id="fontInput" accept=".ttf,.otf,font/ttf,font/otf">
+        </label>
         <details>
             <summary>Plotter settings</summary>
             <div class="row">
@@ -203,8 +369,10 @@
         <div id="status"></div>
     </div>
 
-    <div class="a4" id="sheet">
-        <iframe id="pdfview"></iframe>
+    <div class="sheet-wrap">
+        <div class="a4" id="sheet">
+            <iframe id="pdfview"></iframe>
+        </div>
     </div>
 </div>    
     <script>
