@@ -350,14 +350,14 @@
                 <label>Y <input type="number" id="paperY" value="0"></label>
             </div>
             <div class="row">
-                <label>Bed max X <input type="number" id="bedX" value="235"></label>
-                <label>Y <input type="number" id="bedY" value="235"></label>
+                <label>Bed max X <input type="number" id="bedX" value="310"></label>
+                <label>Y <input type="number" id="bedY" value="310"></label>
             </div>
             <div class="row">
-                <label>Pen up <input type="text" id="penUpCmd" value="G1 Z5 F3000"></label>
+                <label>Pen up <input type="text" id="penUpCmd" value="PEN_UP"></label>
             </div>
             <div class="row">
-                <label>Pen down <input type="text" id="penDownCmd" value="G1 Z0 F1000"></label>
+                <label>Pen down <input type="text" id="penDownCmd" value="PEN_DOWN"></label>
             </div>
         </details>
         
@@ -419,6 +419,33 @@
             b.txt.style.fontSize = `calc(${b.fs}mm * var(--s))`;
             b.txt.style.lineHeight = `calc(${b.fs * 1.6}mm * var(--s))`;
             b.txt.textContent = b.text;
+            saveLayout();
+        }
+
+        // Boxes and plotter settings are kept in this browser between visits.
+        const STORE_KEY = "penPlotterLayout";
+        const SETTING_IDS = ["paperX", "paperY", "bedX", "bedY", "penUpCmd", "penDownCmd"];
+        let restoring = false;
+
+        function saveLayout() {
+            if (restoring) return;
+            const data = {
+                boxes: boxes.map(({ x, y, w, h, rot, fs, text }) => ({ x, y, w, h, rot, fs, text })),
+                settings: Object.fromEntries(SETTING_IDS.map(id => [id, $(id).value]))
+            };
+            try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (err) {}
+        }
+
+        function loadLayout() {
+            let data;
+            try { data = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (err) {}
+            if (!data) return;
+            restoring = true;
+            for (const id of SETTING_IDS)
+                if (data.settings && typeof data.settings[id] === "string") $(id).value = data.settings[id];
+            for (const saved of data.boxes || []) addBox(saved);
+            restoring = false;
+            select(null);
         }
 
         function select(b) {
@@ -443,8 +470,8 @@
             t.addEventListener("pointercancel", up);
         }
 
-        function addBox() {
-            const b = { x: 30, y: 25, w: 150, h: 45, rot:0, fs: 10, text:""};
+        function addBox(saved) {
+            const b = { x: 30, y: 25, w: 150, h: 45, rot:0, fs: 10, text:"", ...saved };
 
             b.el = document.createElement("div");
             b.el.className = "tb";
@@ -507,18 +534,22 @@
             });
 
             render(b);
+            if (saved) return;
             select(b);
             textInput.focus();
         }
 
-        addBtn.addEventListener("click", addBox);
-    
+        addBtn.addEventListener("click", () => addBox());
+
         delBtn.addEventListener("click", () => {
             if (!selected) return;
             selected.el.remove();
             boxes.splice(boxes.indexOf(selected), 1);
             select(null);
+            saveLayout();
         });
+
+        for (const id of SETTING_IDS) $(id).addEventListener("change", saveLayout);
 
         textInput.addEventListener("input", () => {
             if (!selected) return;
@@ -639,11 +670,23 @@
         const gcv = document.createElement("canvas");
         const gctx = gcv.getContext("2d", { willReadFrequently: true});
 
+        // A character your font lacks is drawn by the fallback font instead, so it
+        // measures exactly like the fallback on its own. Check two fallbacks.
+        function hasGlyph(ch) {
+            const width = font => {
+                gctx.font = `${RENDER_PX}px ${font}`;
+                return gctx.measureText(ch).width;
+            };
+            const same = fb => Math.abs(width(`"${currentFontFamily}", ${fb}`) - width(fb)) < 0.01;
+            return !(same("monospace") && same("serif"));
+        }
+
         function getGlyph(ch) {
             const key = ch + "\0" + currentFontFamily;
             if (glyphCache[key]) return glyphCache[key];
             const g = { ok: false, paths: [] };
             glyphCache[key] = g;
+            if (!hasGlyph(ch)) return g;
 
             const font = `${RENDER_PX}px ${currentFontFamily}, serif`;
             gctx.font = font;
@@ -791,8 +834,8 @@
         function buildGcode(strokes) {
             const px = parseFloat($("paperX").value) || 0;
             const py = parseFloat($("paperY").value) || 0;
-            const bedX = parseFloat($("bedX").value) || 235;
-            const bedY = parseFloat($("bedY").value) || 235;
+            const bedX = parseFloat($("bedX").value) || 310;
+            const bedY = parseFloat($("bedY").value) || 310;
             const up = $("penUpCmd").value, down = $("penDownCmd").value;
             const lines = ["G21 ; mm", "G90 ; absolute", "G28 ; home all axes", up];
             let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -818,6 +861,10 @@
                 warning =
                     `Some of the writing is outside your machine's range (X 0-${bedX}, Y 0-${bedY}).\n` +
                     `It spans X ${minX.toFixed(0)} to ${maxX.toFixed(0)} and Y ${minY.toFixed(0)} to ${maxY.toFixed(0)}.`;
+            }
+            const offPaper = strokes.some(s => s.some(([x, y]) => x < 0 || y < 0 || x > A4_WIDTH_MM || y > PAPER_H_MM));
+            if (offPaper) {
+                warning += (warning ? "\n" : "") + "Some of the writing goes off the edge of the paper; the pen would draw on the bed.";
             }
             return { text: lines.join("\n") + "\n", warning, minX, maxX, minY, maxY };
         }
@@ -869,6 +916,8 @@
                 console.error(err);
             }
         });
+
+        loadLayout();
     </script>
 </body>
 </html>
