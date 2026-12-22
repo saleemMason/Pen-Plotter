@@ -63,8 +63,9 @@ button:hover { background: #2b3648; }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 button.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 button.quiet:hover:not(:disabled) { background: #f3e7d8; }
-#exportBtn { background: var(--accent); padding: 11px 12px; font-weight: 650; }
-#exportBtn:hover { background: var(--accent-dark); }
+#printBtn { background: var(--accent); padding: 11px 12px; font-weight: 650; }
+#printBtn:hover:not(:disabled) { background: var(--accent-dark); }
+#mainsailLink { color: var(--accent-dark); font-size: 13px; }
 
 textarea, input[type="number"], input[type="text"], select {
     border: 1px solid var(--line);

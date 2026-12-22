@@ -2,6 +2,8 @@
 const assert = require("assert");
 const { layoutText, mulberry32, pick, plainText, splitPunct } = require("./layout.js");
 const Plot = require("./gcode.js");
+const Plotter = require("./plotter.js");
+const http = require("http");
 
 const bar = w => ({ w, s: [[[0, 0], [w, 0]]] });
 const lib = {
@@ -78,4 +80,43 @@ assert.deepStrictEqual(turned.map(p => p.map(v => +v.toFixed(6))), [[130, 90], [
 const { out } = Plot.orderStrokes([[[50, 0], [60, 0]], [[20, 0], [10, 0]]], [0, 0]);
 assert.deepStrictEqual(out, [[[10, 0], [20, 0]], [[50, 0], [60, 0]]]);
 
-console.log("page tests passed");
+// ---- sending to the plotter ----
+assert.strictEqual(Plotter.apiUrl("192.168.1.5"), "http://192.168.1.5:7125");
+assert.strictEqual(Plotter.apiUrl(" http://192.168.1.5/ "), "http://192.168.1.5:7125");
+assert.strictEqual(Plotter.apiUrl("plotter.local:7130"), "http://plotter.local:7130");
+assert.strictEqual(Plotter.mainsailUrl("http://192.168.1.5:7125/x"), "http://192.168.1.5/");
+
+async function sending() {
+    // a stand-in for the plotter that only writes down what it is sent
+    const got = [];
+    const server = http.createServer((req, res) => {
+        let body = "";
+        req.on("data", d => body += d).on("end", () => {
+            got.push({ call: `${req.method} ${req.url}`, body });
+            res.end("{}");
+        });
+    });
+    await new Promise(r => server.listen(0, "127.0.0.1", r));
+    const address = `127.0.0.1:${server.address().port}`;
+
+    // checks the plotter is there, then sends the job once, marked to start
+    assert.strictEqual(await Plotter.start(address, "G28\nM84\n"), "sent");
+    assert.deepStrictEqual(got.map(g => g.call), ["GET /server/info", "POST /server/files/upload"]);
+    assert.match(got[1].body, /name="root"\r\n\r\ngcodes\r\n/);
+    assert.match(got[1].body, /name="print"\r\n\r\ntrue\r\n/);
+    assert.match(got[1].body, /name="file"; filename="handwriting.gcode"[^]*G28\nM84\n/);
+
+    // cancels first, and only then lifts the pen and lets the motors go
+    got.length = 0;
+    assert.strictEqual(await Plotter.stop(address, "PEN_UP"), true);
+    assert.deepStrictEqual(got.map(g => g.call),
+        ["POST /printer/print/cancel", "POST /printer/gcode/script?script=PEN_UP%0AM84"]);
+
+    // switched off: says so, and never claims the job was sent
+    server.closeAllConnections();
+    await new Promise(r => server.close(r));
+    assert.strictEqual(await Plotter.start(address, "G28\n"), "off");
+    assert.strictEqual(await Plotter.stop(address, "PEN_UP"), false);
+}
+
+sending().then(() => console.log("page tests passed"));

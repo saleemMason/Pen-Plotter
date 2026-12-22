@@ -1,4 +1,4 @@
-// The page: text boxes on an A4 sheet, drawn live as pen strokes and exported as G-code.
+// The page: text boxes on an A4 sheet, drawn live as pen strokes and sent to the plotter.
 const $ = id => document.getElementById(id);
 const { PAPER_W, PAPER_H } = Plot;
 const sheet = $("sheet"), overlay = $("overlay"), textInput = $("textInput"), sizeInput = $("sizeInput");
@@ -93,7 +93,7 @@ const showNotes = () => setStatus(notes().join("\n"));
 // ---- keeping the layout in this browser between visits ----
 
 const STORE_KEY = "penPlotterLayout";
-const SETTING_IDS = ["paperX", "paperY", "bedX", "bedY", "penUpCmd", "penDownCmd", "handMode"];
+const SETTING_IDS = ["paperX", "paperY", "bedX", "bedY", "penUpCmd", "penDownCmd", "handMode", "plotterAddress"];
 let restoring = false;
 
 function save() {
@@ -114,6 +114,7 @@ function restore() {
         if (data && data.settings && typeof data.settings[id] === "string") $(id).value = data.settings[id];
     $("hideFrames").checked = !!(data && data.hideFrames);
     showFrames();
+    showLink();
     for (const saved of data && data.boxes || []) addBox(saved);
     if (!boxes.length) addBox();        // start with an empty box, ready to type in
     restoring = false;
@@ -254,6 +255,8 @@ const showFrames = () => document.body.classList.toggle("hide-frames", $("hideFr
 $("hideFrames").addEventListener("change", () => { showFrames(); save(); });
 for (const id of SETTING_IDS) $(id).addEventListener("change", save);
 $("handMode").addEventListener("change", redrawAll);
+const showLink = () => { $("mainsailLink").href = Plotter.mainsailUrl($("plotterAddress").value); };
+$("plotterAddress").addEventListener("change", showLink);
 
 $("pdfInput").addEventListener("change", e => {
     const file = e.target.files[0];
@@ -273,18 +276,51 @@ $("fontInput").addEventListener("change", async e => {
     }
 });
 
-$("exportBtn").addEventListener("click", async () => {
+// The sheet as G-code. Null if there's nothing on it.
+async function makeJob() {
     await fontLoaded;
     const strokes = sheetStrokes();
-    if (!strokes.length) return setStatus("Nothing to plot yet. Type something first.");
+    if (!strokes.length) {
+        setStatus("Nothing to plot yet. Type something first.");
+        return null;
+    }
     const num = (id, otherwise) => { const v = parseFloat($(id).value); return isNaN(v) ? otherwise : v; };
-    const out = Plot.buildGcode(strokes, {
+    return Plot.buildGcode(strokes, {
         paperX: num("paperX", 0), paperY: num("paperY", 0), bedX: num("bedX", 310), bedY: num("bedY", 310),
         penUp: $("penUpCmd").value, penDown: $("penDownCmd").value
     });
-    if (out.warning && !confirm(out.warning + "\n\nExport anyway?")) return;
+}
+
+$("printBtn").addEventListener("click", async () => {
+    const job = await makeJob();
+    if (!job) return;
+    // Wherever the pen is when the job starts counts as the paper's corner, so always ask.
+    const ask = "Put the pen on the paper's top-left corner, then press OK to start.";
+    if (!confirm(job.warning ? `${job.warning}\n\nPrint anyway? ${ask}` : ask)) return;
+    $("printBtn").disabled = true;
+    setStatus("Sending to the plotter...");
+    const result = await Plotter.start($("plotterAddress").value, job.text);
+    $("printBtn").disabled = false;
+    setStatus([{
+        sent: "Sent to the plotter. It should start in a few seconds. If it doesn't, open Mainsail to see why.",
+        off: "The plotter didn't answer, so nothing was sent. Check that it's switched on and that its address is right in Plotter settings." +
+            (location.protocol === "https:" ? " The online copy of this page may not be allowed to reach it: use index.html on your computer." : ""),
+        unsure: "The plotter went quiet while the job was being sent, so it may still start. Open Mainsail to check before you print again."
+    }[result], ...notes()].join("\n"));
+});
+
+$("stopBtn").addEventListener("click", async () => {
+    setStatus("Stopping...");
+    setStatus(await Plotter.stop($("plotterAddress").value, $("penUpCmd").value)
+        ? "Told the plotter to stop and lift the pen. Before you print again, put the pen back on the paper's top-left corner."
+        : "The plotter didn't answer. If it's still moving, switch it off at the power.");
+});
+
+$("exportBtn").addEventListener("click", async () => {
+    const job = await makeJob();
+    if (!job || job.warning && !confirm(job.warning + "\n\nSave it anyway?")) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([out.text], { type: "text/plain" }));
+    a.href = URL.createObjectURL(new Blob([job.text], { type: "text/plain" }));
     a.download = "handwriting.gcode";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
