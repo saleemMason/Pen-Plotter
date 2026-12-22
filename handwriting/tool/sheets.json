@@ -1,0 +1,92 @@
+{
+    "sheet2": {
+        "rotate_cw": 0,
+        "printed": true
+    },
+    "sheet5": {
+        "rotate_cw": 90,
+        "printed": true
+    },
+    "sheet7": {
+        "rotate_cw": 90,
+        "printed": true
+    },
+    "sheet8": {
+        "rotate_cw": 90,
+        "printed": true
+    },
+    "sheet10": {
+        "rotate_cw": 90,
+        "printed": true
+    },
+    "sheet12": {
+        "rotate_cw": 90,
+        "printed": false
+    },
+    "sheet13": {
+        "rotate_cw": 90,
+        "printed": false
+    },
+    "sheet14": {
+        "rotate_cw": 90,
+        "printed": true
+    },
+    "sheet25": {
+        "rotate_cw": 0,
+        "printed": false,
+        "lined": true,
+        "margin": [
+            [
+                0,
+                97
+            ],
+            [
+                305,
+                91
+            ],
+            [
+                860,
+                79
+            ],
+            [
+                1340,
+                73
+            ],
+            [
+                2000,
+                66
+            ]
+        ]
+    },
+    "sheet26": {
+        "rotate_cw": 0,
+        "printed": false,
+        "lined": true,
+        "margin": [
+            [
+                0,
+                217
+            ],
+            [
+                165,
+                218
+            ],
+            [
+                660,
+                221
+            ],
+            [
+                1600,
+                228
+            ],
+            [
+                1900,
+                229
+            ],
+            [
+                2000,
+                229
+            ]
+        ]
+    }
+}

@@ -1,0 +1,154 @@
+@font-face {
+    font-family: "MyHand";
+    src: url("Myfont-Regular.ttf");
+}
+
+:root {
+    --panel: #f7f1e6;
+    --ink: #1c2430;
+    --muted: #6e6256;
+    --line: #e3d5c3;
+    --accent: #c65a2e;
+    --accent-dark: #a34620;
+    --sheet: #fffaf3;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+* { box-sizing: border-box; }
+
+body {
+    background: radial-gradient(900px 420px at 10% -10%, #31415c 0%, transparent 55%), var(--ink);
+    margin: 0;
+    min-height: 100vh;
+    padding: 28px 24px 40px;
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+header.top, .layout { max-width: 1100px; margin: 0 auto; }
+header.top { margin-bottom: 18px; color: var(--panel); }
+header.top h1 { margin: 0; font-size: 28px; letter-spacing: -0.03em; font-weight: 650; }
+header.top p { margin: 6px 0 0; color: #d9cbb8; font-size: 14px; }
+
+.layout { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 28px; }
+
+/* ---- controls ---- */
+
+.controls {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(380px, 100%);
+    background: var(--panel);
+    border: 1px solid #efe4d4;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+}
+
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+button, input, textarea, select { font: inherit; }
+
+button {
+    border: 0;
+    border-radius: 9px;
+    padding: 8px 12px;
+    background: var(--ink);
+    color: var(--sheet);
+    cursor: pointer;
+}
+
+button:hover { background: #2b3648; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+button.quiet:hover:not(:disabled) { background: #f3e7d8; }
+#exportBtn { background: var(--accent); padding: 11px 12px; font-weight: 650; }
+#exportBtn:hover { background: var(--accent-dark); }
+
+textarea, input[type="number"], input[type="text"], select {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    background: #fffdf9;
+    color: var(--ink);
+}
+
+textarea { width: 100%; height: 160px; min-height: 100px; font-size: 15px; padding: 10px 12px; resize: vertical; }
+input[type="number"] { width: 80px; }
+input[type="text"] { width: 110px; }
+input[type="file"] { width: 100%; color: var(--muted); }
+input[type="checkbox"] { accent-color: var(--accent); }
+
+textarea:focus, input:focus, select:focus {
+    outline: 2px solid rgba(198, 90, 46, 0.35);
+    border-color: var(--accent);
+}
+
+.file-field { display: flex; flex-direction: column; align-items: flex-start; }
+details { border-top: 1px solid var(--line); padding-top: 10px; }
+details > :not(summary) { margin-top: 12px; }
+details > label.row { display: flex; }
+summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+
+#status:not(:empty) {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fff7ee;
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+}
+
+/* ---- the sheet: boxes are placed in % of an A4 page, so it can be any size on screen ---- */
+
+.a4 {
+    position: relative;
+    flex: 1 1 320px;
+    max-width: 620px;
+    aspect-ratio: 210 / 297;
+    background: var(--sheet);
+    border-radius: 2px;
+    box-shadow: var(--shadow);
+}
+
+.a4 iframe, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+/* Writing that runs off the paper stays visible, so the mistake shows. */
+#overlay { pointer-events: none; z-index: 5; overflow: visible; }
+
+#overlay polyline {
+    fill: none;
+    stroke: #b4233a;
+    stroke-width: 0.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.tb {
+    position: absolute;
+    border: 2px dotted rgba(198, 90, 46, 0.55);
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+    z-index: 1;
+}
+
+.tb.selected { border-color: var(--accent); z-index: 2; }
+.handle { display: none; position: absolute; width: 14px; height: 14px; background: var(--accent); touch-action: none; }
+.tb.selected .handle { display: block; }
+.handle.resize { right: -8px; bottom: -8px; border-radius: 3px; cursor: nwse-resize; }
+.handle.rotate { left: 50%; top: -30px; margin-left: -7px; border-radius: 50%; cursor: grab; }
+
+.handle.rotate::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    height: 16px;
+    border-left: 2px dotted var(--accent);
+}
+
+body.hide-frames .tb { border-color: transparent; }
+body.hide-frames .handle { display: none; }

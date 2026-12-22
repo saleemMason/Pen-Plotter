@@ -1,0 +1,8 @@
+# Handwriting photos, and the notes on what they say, stay on this computer only
+handwriting/photos/
+handwriting/labels/
+# Scratch pictures the tools make
+handwriting/work/
+__pycache__/
+# Settings for the Claude app on this computer
+.claude/

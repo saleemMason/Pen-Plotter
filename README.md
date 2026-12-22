@@ -1,11 +1,56 @@
-I created a page that allows you to type in my own handwriting
+# Pen Plotter
 
-It looks a little choppy like someone from an insane asylum did it, but I am proud and working on fixing that in the future it is going to be the software that I can send to my pen plotter and write "stuff" for school.
+I created a page that allows you to type in real handwriting and send it to my pen plotter, so it can write "stuff" for school.
 
-I want to add different angles that the letters can be set to and also train it on my handwriting from my papers and randomize each letter so you cant find any similarities between it all.
+Every letter and word is copied from real pages of handwriting, not from a font. Each time a letter comes up, a different copy of it is picked, turned and sized a little differently, so you can't find any similarities between it all.
 
-I am going to add a export as gcode button so I can send it to my pen plotter.
+## How to use it
 
-other than cleaning the UI a bit I dont think it needs anythingelse besides what I stated before.
+1. Double-click `index.html`. It opens in your browser and needs nothing else running.
+2. Type your text. The sheet shows exactly what the pen will draw.
+3. Drag the box to move it, the square to resize it and the round handle to turn it. **Shuffle** picks different copies of the letters.
+4. Click **Export G-code**. `handwriting.gcode` goes to your Downloads.
+5. Put the pen on the top-left corner of the paper. In Mainsail, click **Upload & Print** and pick the file.
 
-How to run: go to this link and open it -> https://saleemmason.github.io/Pen-Plotter
+The page remembers your boxes. To line text up with a form, open **Background and font** and choose the form's PDF. The PDF is only a guide and isn't plotted.
+
+The online copy is at https://saleemmason.github.io/Pen-Plotter
+
+## Add more handwriting
+
+The tools need Python with `opencv-contrib-python`, `numpy` and `pillow`.
+
+**Practice sheet (best):** print `handwriting/practice-sheet.pdf`, fill it in, put a photo of each page in `handwriting/photos/practice/`, then run:
+
+```
+python handwriting/tool/build.py
+```
+
+**Any other page:**
+
+1. Save the photo as `handwriting/photos/sheet27.jpg` (the next free number) and add it to `handwriting/tool/sheets.json`.
+2. Run `python handwriting/tool/segment.py sheet27`. It numbers every word and saves pictures of them in `handwriting/work/`.
+3. Write what each number says in `handwriting/labels/sheet27.json`, for example `{"12": "water", "13": "~seperate"}`. The `~` means use the letters but not the whole word.
+4. Run `python handwriting/tool/build.py`.
+
+To check samples by eye, run `python handwriting/tool/view.py e r the`. To remove a bad one, add its id to `handwriting/labels/rejects.json` and build again.
+
+## What's in here
+
+| File | What it does |
+|---|---|
+| `index.html`, `style.css`, `js/page.js` | The page |
+| `js/layout.js` | Picks the copies and lays out the lines |
+| `js/font.js` | Draws characters the handwriting doesn't have yet, from `Myfont-Regular.ttf` |
+| `js/gcode.js` | Turns pen strokes into G-code |
+| `handwriting/library.js` | The handwriting: pen strokes only, no pictures |
+| `handwriting/tool/` | Builds the library from photos |
+
+The photos and the notes on what they say (`handwriting/photos/`, `handwriting/labels/`) are never uploaded to GitHub. There is no other copy, so back them up.
+
+## Tests
+
+```
+node js/test.js
+python -m unittest discover handwriting/tool
+```
