@@ -22,22 +22,25 @@ function write(b) {
     const xh = Font.xHeight(b.fs), lineHeight = b.fs * LINE_HEIGHT;
     const first = INSET + Font.firstLine(b.fs, lineHeight);
     const res = HandLayout.layoutText(b.text, library(), {
-        rng: HandLayout.mulberry32(b.seed),
+        seed: b.seed,
+        picks: b.picks,
         lineWidth: (b.w - 2 * INSET) / xh,
         lineHeight: lineHeight / xh,
         fallback: ch => Font.piece(ch, b.fs)
     });
-    const strokes = [];
     let pos = [0, 0];
-    for (const glyph of res.glyphs) {
-        const o = Plot.orderStrokes(glyph.map(s => s.map(([x, y]) => [INSET + x * xh, first + y * xh])), pos);
+    const glyphs = res.glyphs.map(g => {
+        const o = Plot.orderStrokes(g.strokes.map(s => s.map(([x, y]) => [INSET + x * xh, first + y * xh])), pos);
         pos = o.pos;
-        strokes.push(...o.out);
-    }
-    return { strokes, skipped: res.skipped };
+        return { ...g, strokes: o.out };
+    });
+    return { glyphs, strokes: glyphs.flatMap(g => g.strokes), skipped: res.skipped };
 }
 
 // ---- drawing ----
+
+const svgPath = strokes =>
+    `<path d="${strokes.map(s => "M" + s.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join("L")).join("")}"/>`;
 
 // Put a box and its writing on screen. The writing is only laid out again when something in it
 // changed, so dragging and turning stay quick.
@@ -52,12 +55,11 @@ function draw(b) {
         width: `${b.w / PAPER_W * 100}%`, height: `${b.h / PAPER_H * 100}%`,
         transform: `rotate(${b.rot}deg)`
     });
-    const key = JSON.stringify([b.text, b.fs, b.w, b.seed]);
+    const key = JSON.stringify([b.text, b.fs, b.w, b.seed, b.picks]);
     if (b.key !== key) {
         b.key = key;
         b.ink = write(b);
-        b.g.innerHTML = b.ink.strokes.map(s =>
-            `<polyline points="${s.map(p => p[0].toFixed(2) + "," + p[1].toFixed(2)).join(" ")}"/>`).join("");
+        b.g.innerHTML = b.ink.glyphs.map(g => svgPath(g.strokes)).join("");      // one path per glyph
     }
     b.g.setAttribute("transform", `translate(${b.x} ${b.y}) rotate(${b.rot} ${b.w / 2} ${b.h / 2})`);
 }
@@ -66,12 +68,14 @@ function changed(b) {
     draw(b);
     save();
     showNotes();
+    showPicker();
 }
 
 // After a change that affects all the writing: the font, or which handwriting is used.
 function redrawAll() {
     for (const b of boxes) { b.key = null; draw(b); }
     showNotes();
+    showPicker();
 }
 
 const sheetStrokes = () => boxes.flatMap(b => Plot.placeOnSheet(b.ink.strokes, b));
@@ -90,6 +94,50 @@ function notes() {
 }
 const showNotes = () => setStatus(notes().join("\n"));
 
+// ---- choosing between copies of the highlighted letters ----
+
+// What is highlighted in the text: { from, to, units }, or null if there's nothing to choose.
+function highlighted() {
+    const from = textInput.selectionStart, to = textInput.selectionEnd;
+    if (!selected || from === to) return null;
+    const units = Choose.units(selected.text, library(), from, to);
+    return units.length ? { from, to, units } : null;
+}
+
+function copyNote(units, glyphs) {
+    const free = units.filter(u => Choose.canStep(u, glyphs)).length;
+    if (units.length > 1)
+        return free ? `Each click changes ${free === units.length ? `all ${free}` : `${free} of the ${units.length}`} highlighted ${units.some(u => u.whole) ? "pieces" : "letters"}.`
+            : "There's only one copy of each of these so far.";
+    const [u] = units, i = Choose.current(u, glyphs), n = u.options.length;
+    if (!n) return `"${u.text}" comes from the font, so there's only one.`;
+    if (i < 0) return `This "${u.text}" is part of a whole word. Click an arrow to change just this letter.`;
+    if (n < 2) return `There's only one "${u.text}" so far.`;
+    return `"${u.text}" ${i + 1} of ${n}` + (u.options[i] === Choose.LETTERS ? ", built from single letters" : "");
+}
+
+function showPicker() {
+    const hi = highlighted();
+    $("picker").hidden = !hi;
+    $("pickerHint").hidden = !!hi;
+    const isPicked = (b, g) => !!hi && b === selected && g.at < hi.to && g.end > hi.from;
+    for (const b of boxes) b.ink.glyphs.forEach((g, i) => b.g.children[i].classList.toggle("picked", isPicked(b, g)));
+    if (!hi) return;
+
+    const { glyphs } = selected.ink;
+    $("copyNote").textContent = copyNote(hi.units, glyphs);
+    $("prevCopy").disabled = $("nextCopy").disabled = !hi.units.some(u => Choose.canStep(u, glyphs));
+    $("randomCopy").disabled = !Object.keys(selected.picks).some(at => at >= hi.from && at < hi.to);
+
+    // Always the same zoom for a letter, so its size can be compared from copy to copy.
+    const strokes = glyphs.filter(g => isPicked(selected, g)).flatMap(g => g.strokes), pts = strokes.flat();
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), xh = Font.xHeight(selected.fs);
+    const [x0, x1, y0, y1] = pts.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 0, 0, 0];
+    const w = x1 - x0 + xh, h = Math.max(y1 - y0 + 0.6 * xh, 2.8 * xh);
+    $("copyView").setAttribute("viewBox", [(x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h].join(" "));
+    $("copyView").innerHTML = svgPath(strokes);
+}
+
 // ---- keeping the layout in this browser between visits ----
 
 const STORE_KEY = "penPlotterLayout";
@@ -99,7 +147,7 @@ let restoring = false;
 function save() {
     if (restoring) return;
     const data = {
-        boxes: boxes.map(({ x, y, w, h, rot, fs, text, seed }) => ({ x, y, w, h, rot, fs, text, seed })),
+        boxes: boxes.map(({ x, y, w, h, rot, fs, text, seed, picks }) => ({ x, y, w, h, rot, fs, text, seed, picks })),
         settings: Object.fromEntries(SETTING_IDS.map(id => [id, $(id).value])),
         hideFrames: $("hideFrames").checked
     };
@@ -130,6 +178,7 @@ function select(b) {
     textInput.value = b ? b.text : "";
     textInput.placeholder = b ? "Type here..." : "Click a box on the sheet to change it, or add a new one.";
     if (b) sizeInput.value = b.fs;
+    showPicker();
 }
 
 // Follow the pointer from a press until it lifts. onMove gets the distance moved, in mm.
@@ -173,7 +222,7 @@ function rewritten(b) {
 
 function addBox(saved) {
     const below = Math.max(20, ...boxes.map(o => o.y + o.h + 5));       // under the boxes already there
-    const b = { x: 20, y: below, w: 170, h: 45, rot: 0, fs: 10, text: "", seed: newSeed(), ...saved };
+    const b = { x: 20, y: below, w: 170, h: 45, rot: 0, fs: 10, text: "", seed: newSeed(), picks: {}, ...saved };
     const part = name => Object.assign(document.createElement("div"), { className: name });
     b.el = part("tb");
     const turner = part("handle rotate"), sizer = part("handle resize");
@@ -228,6 +277,7 @@ $("delBtn").addEventListener("click", () => {
 });
 
 textInput.addEventListener("input", () => {
+    selected.picks = Choose.follow(selected.picks, selected.text, textInput.value);
     selected.text = textInput.value;
     rewritten(selected);
 });
@@ -237,7 +287,21 @@ sizeInput.addEventListener("input", () => {
     if (v >= 2 && v <= 60) { selected.fs = v; rewritten(selected); }
 });
 
-// New random picks for the selected box, or every box if none is selected.
+document.addEventListener("selectionchange", showPicker);
+$("picker").addEventListener("mousedown", e => e.preventDefault());     // keep the letters highlighted
+
+function choose(picksFor) {
+    const hi = highlighted();
+    if (!hi) return;
+    selected.picks = picksFor(hi);
+    rewritten(selected);
+}
+const step = dir => choose(hi => Choose.step(selected.picks, hi.units, selected.ink.glyphs, dir));
+$("prevCopy").addEventListener("click", () => step(-1));
+$("nextCopy").addEventListener("click", () => step(1));
+$("randomCopy").addEventListener("click", () => choose(hi => Choose.forget(selected.picks, hi.from, hi.to)));
+
+// New random copies for the selected box, or every box if none is selected. Chosen ones stay.
 $("shuffleBtn").addEventListener("click", () => {
     for (const b of selected ? [selected] : boxes) { b.seed = newSeed(); changed(b); }
 });
