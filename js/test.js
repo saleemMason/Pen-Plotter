@@ -1,6 +1,7 @@
 // node js/test.js
 const assert = require("assert");
 const { layoutText, mulberry32, pick, plainText, splitPunct } = require("./layout.js");
+const Choose = require("./choose.js");
 const Plot = require("./gcode.js");
 const Plotter = require("./plotter.js");
 const http = require("http");
@@ -11,7 +12,7 @@ const lib = {
     letters: { t: [bar(0.5)], r: [bar(0.5)], a: [bar(0.8), bar(0.9)], d: [bar(0.8)], e: [bar(0.8)], ",": [bar(0.2)] },
     words: { trade: [bar(3.5)] }
 };
-const opts = seed => ({ rng: mulberry32(seed), lineWidth: 40, lineHeight: 3, fallback: () => null });
+const opts = seed => ({ seed, lineWidth: 40, lineHeight: 3, fallback: () => null });
 
 // trade, -> whole-word sample + comma letter
 let r = layoutText("trade,", lib, opts(1));
@@ -33,7 +34,7 @@ assert.strictEqual(r.skipped.size, 0);
 
 // wraps to a new line when the box is too narrow
 r = layoutText("trade trade", lib, { ...opts(1), lineWidth: 5 });
-const ys = r.glyphs.map(g => g[0][0][1]);
+const ys = r.glyphs.map(g => g.strokes[0][0][1]);
 assert.ok(Math.max(...ys) > 2, "second word on the next line");
 
 // the same sample is never used twice in a row when there is a choice
@@ -47,7 +48,7 @@ for (let i = 0; i < 50; i++) {
 // letters are turned a little, never more than 3 degrees
 let maxTurn = 0;
 for (let seed = 1; seed <= 30; seed++) {
-    const g = layoutText("a", lib, opts(seed)).glyphs[0][0];
+    const g = layoutText("a", lib, opts(seed)).glyphs[0].strokes[0];
     const ang = Math.abs(Math.atan2(g[1][1] - g[0][1], g[1][0] - g[0][0])) * 180 / Math.PI;
     maxTurn = Math.max(maxTurn, ang);
 }
@@ -56,6 +57,82 @@ assert.ok(maxTurn > 1 && maxTurn <= 3.01, `turn ${maxTurn}`);
 // curly quotes, long dashes and tabs become what a pencil would write
 assert.strictEqual(plainText("\u201cdon\u2019t\u201d \u2014 ok\u2026\r\n"), "\"don't\" - ok...\n");
 assert.strictEqual(layoutText("trade\ttrade", lib, opts(1)).glyphs.length, 2);
+
+// words that are also built into JavaScript are just words
+assert.strictEqual(layoutText("constructor", lib, opts(1)).glyphs.length, 4);      // t, r, t, r
+
+// ---- choosing copies by hand ----
+const many = (name, n) => Array.from({ length: n }, (_, i) => ({ id: name + i, ...bar(0.5 + i / 10) }));
+const hand = {
+    spacing: lib.spacing,
+    letters: { t: many("t", 5), h: many("h", 5), e: many("e", 5), a: many("a", 5), k: many("k", 1) },
+    words: { the: many("the", 3) }
+};
+const lay = (text, picks, seed = 3) => layoutText(text, hand, { ...opts(seed), lineWidth: 8, picks });
+const ids = r => r.glyphs.map(g => g.id);
+const same = (a, b, from, to) => assert.deepStrictEqual(ids(a).slice(from, to), ids(b).slice(from, to));
+
+// every glyph knows which characters it came from, also after "\u2026" turns into three dots
+assert.deepStrictEqual(layoutText("\u2026 a", lib, { ...opts(1), fallback: () => bar(0.1) }).glyphs.map(g => [g.at, g.end]),
+    [[0, 1], [0, 1], [0, 1], [2, 3]]);
+
+// a chosen letter is used, and nothing else changes, even when the lines break somewhere else
+const text = "hat the heath, teeth the hat";
+const plain = lay(text, {});
+for (const id of hand.letters.a.map(s => s.id)) {
+    const r = lay(text, { 1: id });
+    assert.strictEqual(r.glyphs[1].id, id);
+    same(r, plain, 0, 1);
+    same(r, plain, 2);
+}
+assert.deepStrictEqual(lay(text, { 1: "gone", 99: "a1" }), plain, "copies that no longer exist are ignored");
+
+// a chosen whole word; choosing one of its letters spells it out
+assert.deepStrictEqual(ids(lay("the", { 0: "the2" })), ["the2"]);
+let spelled = lay(text, { 5: "h4" });
+assert.strictEqual(spelled.glyphs[4].id, "h4");
+assert.strictEqual(spelled.glyphs.length, plain.glyphs.length + 2);
+same(spelled, plain, 0, 3);
+assert.deepStrictEqual(ids(spelled).slice(6), ids(plain).slice(4));
+assert.strictEqual(lay("the", { 0: Choose.LETTERS }).glyphs.length, 3);
+
+// what can be swapped: the whole word if all of it is highlighted, else its letters
+const units = (from, to, t = text) => Choose.units(t, hand, from, to);
+assert.deepStrictEqual(units(4, 7).map(u => [u.text, u.options]), [["the", ["the0", "the1", "the2", Choose.LETTERS]]]);
+assert.deepStrictEqual(units(5, 7).map(u => u.text), ["h", "e"]);
+assert.deepStrictEqual(units(3, 4), [], "a space");
+assert.deepStrictEqual(units(0, 2, "k?").map(u => u.options), [["k0"], []]);
+
+// stepping goes through every copy once and comes back round, in both directions
+function walk(t, from, to, dir, n) {
+    let picks = {}, seen = [];
+    for (let i = 0; i < n; i++) {
+        picks = Choose.step(picks, units(from, to, t), lay(t, picks).glyphs, dir);
+        const part = lay(t, picks).glyphs.filter(g => g.at < to && g.end > from);
+        seen.push(part.map(g => g.id).join(" "));
+    }
+    return seen;
+}
+for (const dir of [1, -1]) {
+    const letters = walk("hat", 1, 2, dir, 6);
+    assert.strictEqual(new Set(letters).size, 5);
+    assert.strictEqual(letters[5], letters[0]);
+    const words = walk("the", 0, 3, dir, 5);
+    assert.strictEqual(new Set(words).size, 4);
+    assert.strictEqual(words[4], words[0]);
+    assert.strictEqual(new Set(walk("the", 1, 2, dir, 5)).size, 5, "a letter inside a whole word");
+}
+// one letter of a word whose whole copy was chosen by hand
+const inside = Choose.step({ 0: "the1" }, units(1, 2, "the"), lay("the", { 0: "the1" }).glyphs, 1);
+assert.strictEqual(lay("the", inside).glyphs[1].id, "h0");
+
+// choices stay on their letters while the text around them changes
+const move = (a, b) => Choose.follow({ 0: "x", 4: "y", 6: "z" }, a, b);
+assert.deepStrictEqual(move("hat the", "hat, the"), { 0: "x", 5: "y", 7: "z" });
+assert.deepStrictEqual(move("hat the", "hat t"), { 0: "x", 4: "y" });
+assert.deepStrictEqual(move("hat the", "a hat the"), { 2: "x", 6: "y", 8: "z" });
+assert.deepStrictEqual(move("hat the", ""), {});
+assert.deepStrictEqual(Choose.forget({ 0: "x", 4: "y", 6: "z" }, 4, 7), { 0: "x" });
 
 // ---- G-code ----
 const set = { paperX: 0, paperY: 0, bedX: 310, bedY: 310, penUp: "PEN_UP", penDown: "PEN_DOWN" };

@@ -9,6 +9,7 @@ Every letter and word is copied from real pages of handwriting, not from a font.
 1. Double-click `index.html`. It opens in your browser and needs nothing else running.
 2. Type your text. The sheet shows exactly what the pen will draw.
 3. Drag the box to move it, the square to resize it and the round handle to turn it. **Shuffle** picks different copies of the letters.
+   To choose a copy yourself, highlight a letter or a word in the text and click the arrows. **Random** lets the page choose again.
 4. Put the pen on the top-left corner of the paper and click **Print**. The job goes straight to the plotter and starts.
 
 **Stop** cancels the job and lifts the pen. **Save G-code** saves the job as a file instead, to upload in Mainsail yourself.
@@ -44,6 +45,7 @@ To check samples by eye, run `python handwriting/tool/view.py e r the`. To remov
 |---|---|
 | `index.html`, `style.css`, `js/page.js` | The page |
 | `js/layout.js` | Picks the copies and lays out the lines |
+| `js/choose.js` | Choosing copies yourself |
 | `js/font.js` | Draws characters the handwriting doesn't have yet, from `Myfont-Regular.ttf` |
 | `js/gcode.js` | Turns pen strokes into G-code |
 | `js/plotter.js` | Sends the job to the plotter, and stops it |
